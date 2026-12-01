@@ -3,3 +3,4 @@ pymongo[srv]>=4.7
 PyJWT>=2.8
 python-dotenv>=1.0
 openpyxl>=3.1
+gunicorn
