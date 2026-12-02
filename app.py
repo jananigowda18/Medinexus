@@ -26,7 +26,8 @@ db = client[os.getenv("DATABASE_NAME", "MediNexus")]
 def ensure_indexes():
     specs = [("users", "email", True), ("orgs", "code", True), ("meds", "org", False), ("stock", "org", False),
              ("reqs", "org", False), ("moves", "org", False), ("log", "org", False),
-             ("xreqs", "from_org", False), ("xreqs", "to_org", False)]
+             ("xreqs", "from_org", False), ("xreqs", "to_org", False),
+             ("meds", [("org", 1), ("code", 1)], True), ("reqs", [("org", 1), ("code", 1)], True)]
     for coll, field, unique in specs:
         try:
             db[coll].create_index(field, unique=unique)
@@ -322,6 +323,40 @@ def alert_loop():
         time.sleep(3600)
 
 
+def insert_coded(coll, prefix, doc):
+    """Insert with the next MED-001 / REQ-001 style code. If two people add at the same moment and get the
+    same code, the unique index rejects one of them and it simply tries the next number."""
+    from pymongo.errors import DuplicateKeyError
+    for _ in range(10):
+        doc["code"] = "%s-%03d" % (prefix, db[coll].count_documents({"org": doc["org"]}) + 1)
+        try:
+            db[coll].insert_one(dict(doc))
+            return doc["code"]
+        except DuplicateKeyError:
+            continue
+    raise Err("The system is busy. Please try again.", 503)
+
+
+_hits = {}
+
+
+def client_ip():
+    return request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or request.remote_addr or "?"
+
+
+def rate(key, limit, window):
+    """Simple per-server limit so nobody can hammer sign-in or flood email/SMS."""
+    n = time.time()
+    if len(_hits) > 5000:
+        _hits.clear()
+    q = [x for x in _hits.get(key, []) if n - x < window]
+    if len(q) >= limit:
+        _hits[key] = q
+        raise Err("Too many attempts. Please wait a few minutes and try again.", 429)
+    q.append(n)
+    _hits[key] = q
+
+
 def clean_phone(p):
     p = (p or "").strip()
     digits = [c for c in p if c.isdigit()]
@@ -340,6 +375,7 @@ def find_pending(pid):
 
 @app.post("/api/register/start")
 def register_start():
+    rate("reg:" + client_ip(), 8, 600)
     b = request.get_json() or {}
     kind = b.get("kind")
     email = (b.get("email") or "").strip().lower()
@@ -405,6 +441,7 @@ def register_resend():
 
 @app.post("/api/register/verify")
 def register_verify():
+    rate("ver:" + client_ip(), 40, 600)
     b = request.get_json() or {}
     p = find_pending(b.get("pid"))
     if p["tries"] >= 5:
@@ -441,6 +478,7 @@ def register_verify():
 @app.post("/api/auth/login")
 def login():
     b = request.get_json() or {}
+    rate("login:%s:%s" % (client_ip(), (b.get("email") or "").strip().lower()), 10, 900)
     u = db.users.find_one({"email": (b.get("email") or "").strip().lower()})
     if not u or not check_password_hash(u["pw"], b.get("password") or ""):
         raise Err("Email or password is incorrect.", 401)
@@ -475,6 +513,7 @@ def org_view(o, adm):
 
 @app.post("/api/password/forgot")
 def password_forgot():
+    rate("fp:" + client_ip(), 8, 600)
     b = request.get_json() or {}
     email = (b.get("email") or "").strip().lower()
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -500,6 +539,7 @@ def password_forgot():
 
 @app.post("/api/password/reset")
 def password_reset():
+    rate("ver:" + client_ip(), 40, 600)
     b = request.get_json() or {}
     r = db.resets.find_one({"_id": b.get("pid") or ""})
     if not r or r["exp"] < now():
@@ -546,8 +586,7 @@ def add_med():
     b = request.get_json() or {}
     if not b.get("name"):
         raise Err("Enter the medicine name.")
-    n = db.meds.count_documents({"org": g.u["org"]}) + 1
-    db.meds.insert_one({"org": g.u["org"], "code": "MED-%03d" % n, "name": b["name"], "co": b.get("co"),
+    insert_coded("meds", "MED", {"org": g.u["org"], "name": b["name"], "co": b.get("co"),
                         "form": b.get("form"), "str": b.get("str"), "pack": b.get("pack"),
                         "pu": b.get("pu") or "pack", "uu": b.get("uu") or "unit",
                         "upp": max(1, int(b.get("upp") or 1)),
@@ -598,8 +637,7 @@ def add_req():
     qty = int(b.get("qty") or 0)
     if qty < 1:
         raise Err("Enter a quantity.")
-    n = db.reqs.count_documents({"org": g.u["org"]}) + 1
-    db.reqs.insert_one({"org": g.u["org"], "code": "REQ-%03d" % n, "med": b.get("med"), "qty": qty,
+    insert_coded("reqs", "REQ", {"org": g.u["org"], "med": b.get("med"), "qty": qty,
                         "urg": b.get("urg"), "note": b.get("note"), "by": g.u["name"],
                         "status": "Pending", "t": now()})
     log(g.u, "Requested %d of %s" % (qty, b.get("med")))
@@ -630,26 +668,6 @@ def set_user(uid):
     except Exception:
         raise Err("Member not found.")
     log(g.u, "Member " + s)
-    return jsonify(ok=True)
-
-
-@app.post("/api/demo")
-@auth(*MGR)
-def demo():
-    o = g.u["org"]
-    if db.meds.count_documents({"org": o}):
-        raise Err("Catalogue is not empty.")
-    day = lambda n: (now() + dt.timedelta(days=n)).strftime("%Y-%m-%d")
-    meds = [("Paracetamol", "Cipla", "Tablet", "650mg", "1 strip = 15 tablets", 200),
-            ("Amoxicillin", "Sun Pharma", "Capsule", "500mg", "1 strip = 10 capsules", 150),
-            ("Cough Syrup", "Dabur", "Syrup", "100ml", "1 bottle", 20)]
-    db.meds.insert_many([{"org": o, "code": "MED-00%d" % (i + 1), "name": a[0], "co": a[1], "form": a[2],
-                          "str": a[3], "pack": a[4], "stor": "Below 25°C", "min": a[5]} for i, a in enumerate(meds)])
-    st = [("MED-001", "B1", 400, 500, 1.2), ("MED-002", "B7", 45, 90, 3.5), ("MED-003", "S2", -10, 30, 40)]
-    db.stock.insert_many([{"org": o, "med": a[0], "batch": a[1], "mfg": day(-300), "exp": day(a[2]), "qty": a[3],
-                           "cost": a[4], "mrp": round(a[4] * 1.4, 2), "disc": 0, "sup": "MedSupply Co"} for a in st])
-    db.moves.insert_many([{"org": o, "med": "MED-002", "qty": 8, "t": now() - dt.timedelta(days=2 * i)} for i in range(10)])
-    log(g.u, "Loaded demo data")
     return jsonify(ok=True)
 
 
@@ -929,10 +947,32 @@ def export():
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
-if __name__ == "__main__":
-    port = int(os.getenv("PORT", 3000))
+_alerts_started = False
+
+
+def start_background():
+    """Hourly stock/expiry alert emails. Run ONE server process, or two copies will both send."""
+    global _alerts_started
+    if _alerts_started or os.getenv("RUN_ALERTS", "1") != "1":
+        return
+    _alerts_started = True
     threading.Thread(target=alert_loop, daemon=True).start()
+
+
+if SECRET == "dev-secret":
+    if os.getenv("APP_ENV") == "production":
+        raise SystemExit("Set a long random JWT_SECRET in the environment before running in production.")
+    print("WARNING: JWT_SECRET is not set. Set a long random value in .env before sharing this app with anyone.")
+start_background()
+
+
+if __name__ == "__main__":
+    # Local use: python app.py  (only this computer).  HOST=0.0.0.0 lets other devices on your Wi-Fi connect.
+    # Real hosting: use waitress or gunicorn instead (see README), not this development server.
+    port, host = int(os.getenv("PORT", 3000)), os.getenv("HOST", "127.0.0.1")
     rules = [str(r) for r in app.url_map.iter_rules()]
     ok = all(any(r.startswith(p) for r in rules) for p in ("/api/network/hospitals", "/api/password/forgot", "/api/register/start"))
-    print("Medinexus build: password reset + verified registration + alerts | all routes loaded =", ok, "| email sending:", "ON" if email_live() else "dev mode", "| sms:", "ON" if sms_live() else "dev mode", "| open http://127.0.0.1:%d" % port)
-    app.run(port=port)
+    print("Medinexus build: password reset + verified registration + alerts | all routes loaded =", ok,
+          "| email sending:", "ON" if email_live() else "dev mode", "| sms:", "ON" if sms_live() else "dev mode",
+          "| open http://%s:%d" % ("127.0.0.1" if host == "127.0.0.1" else "<this-computer-ip>", port))
+    app.run(host=host, port=port)
