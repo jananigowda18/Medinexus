@@ -1,0 +1,1152 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#123b63">
+<title>MediNexus | Online Medicine Store</title>
+
+<style>
+:root{
+--navy:#123b63;--navy2:#0b2947;--blue:#1676c5;--blue2:#eaf5ff;
+--bg:#f5f8fc;--ink:#203449;--muted:#718399;--line:#e0e8f0;
+--green:#16845b;--red:#c04444;--shadow:0 8px 28px rgba(17,55,91,.08)
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Inter,Segoe UI,Arial,sans-serif}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer}
+button:disabled{opacity:.48;cursor:not-allowed}
+.hidden{display:none!important}
+.topbar{background:var(--navy2);color:#fff;padding:10px max(4%,calc((100% - 1280px)/2));display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;min-width:190px}
+.brandmark{width:40px;height:40px;border-radius:12px;background:#fff;color:var(--blue);display:grid;place-items:center;font-size:27px;font-weight:800}
+.brandname{font-size:21px;font-weight:800}.brandname span{color:#79caff}
+.brand small{display:block;font-size:9px;letter-spacing:2px;color:#b9d7ef}
+.global-search{flex:1;min-width:220px;display:flex;background:#fff;border-radius:9px;overflow:hidden}
+.global-search input{border:0;outline:0;padding:13px 15px;flex:1;min-width:0}
+.global-search button{border-radius:0;background:#f3b640;color:#18334d;padding:0 19px;font-weight:800}
+.top-actions{display:flex;align-items:center;gap:8px}
+.top-actions button{border:1px solid #ffffff45;color:#fff;background:#ffffff12;padding:10px 13px;border-radius:8px;font-weight:650}
+.navrow{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.navinner{max-width:1280px;margin:auto;padding:0 20px;display:flex;gap:5px;overflow:auto}
+.navbtn{white-space:nowrap;border:0;background:transparent;color:#536b82;padding:15px 17px;font-weight:700;border-bottom:3px solid transparent}
+.navbtn.active{color:var(--blue);border-bottom-color:var(--blue)}
+.container{max-width:1280px;margin:25px auto;padding:0 20px}
+.hero{border-radius:20px;padding:36px 40px;background:linear-gradient(110deg,#e4f4ff,#f4fbff 55%,#e2f3f4);display:flex;justify-content:space-between;align-items:center;gap:20px;overflow:hidden}
+.hero-copy{max-width:670px}
+.eyebrow{color:var(--blue);font-size:11px;letter-spacing:1.8px;font-weight:850;margin:0 0 10px}
+.hero h1{font-size:clamp(30px,4vw,46px);line-height:1.12;color:var(--navy2);margin:0 0 12px}
+.hero h1 em{font-style:normal;color:var(--blue)}
+.hero p{font-size:15px;color:#526b82;line-height:1.7;margin:0}
+.hero-art{width:160px;height:140px;display:grid;place-items:center;color:var(--blue);font-size:90px;background:#ffffffa8;border-radius:30px;box-shadow:0 18px 45px #1b65931c}
+.trustrow{display:flex;gap:18px;flex-wrap:wrap;margin:18px 0 25px;color:#526b82;font-size:12px}
+.search-panel,.panel,.product,.order-card,.rx-card{background:#fff;border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}
+.search-panel{padding:20px;margin-bottom:27px}
+.location-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr auto auto;gap:10px;align-items:end;margin-top:14px}
+.field label,.form-field label{display:block;font-size:12px;font-weight:750;color:#415b73;margin-bottom:7px}
+input,select,textarea{width:100%;border:1px solid #d4e0eb;border-radius:9px;padding:12px 13px;background:#fff;color:var(--ink);outline:none}
+input:focus,select:focus,textarea:focus{border-color:#65a9df;box-shadow:0 0 0 3px #1676c51a}
+textarea{resize:vertical}
+.primary,.secondary,.outline,.danger{border:0;border-radius:9px;padding:12px 16px;font-weight:750}
+.primary{background:var(--blue);color:#fff}
+.secondary{background:#eaf4fc;color:var(--navy)}
+.outline{background:#fff;color:var(--blue);border:1px solid #b9d6ed}
+.danger{background:#fff0ef;color:var(--red)}
+.section-head{display:flex;justify-content:space-between;align-items:end;gap:15px;margin:27px 0 15px}
+.section-head h2{margin:0;color:var(--navy2);font-size:25px}
+.section-head p{margin:6px 0 0;color:var(--muted);font-size:13px}
+.result-count{font-size:12px;color:#61788e;background:#fff;border:1px solid var(--line);padding:8px 12px;border-radius:30px}
+.filters{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:17px}
+.filters select{width:auto;min-width:145px;padding:10px 12px}
+.check{display:flex;align-items:center;gap:7px;font-size:12px;color:#536b82;font-weight:650}
+.check input{width:auto}
+.product-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}
+.product{padding:14px;display:flex;flex-direction:column;min-width:0;transition:.18s}
+.product:hover{transform:translateY(-3px)}
+.product-img{height:155px;border-radius:11px;background:linear-gradient(145deg,#f0f7fc,#eaf4f7);display:grid;place-items:center;overflow:hidden;margin-bottom:12px;color:#6f9fbd;font-size:54px}
+.product-img img{width:100%;height:100%;object-fit:contain;padding:9px}
+.product h3{font-size:15px;line-height:1.35;color:var(--navy2);margin:0 0 6px}
+.product-meta{font-size:11px;color:var(--muted);line-height:1.6;min-height:36px}
+.hospital-tag{margin:9px 0 5px;font-size:11px;color:#47657e;background:#f2f7fb;padding:7px 8px;border-radius:7px}
+.stock{font-size:11px;font-weight:800;margin:4px 0}
+.stock.yes{color:var(--green)}.stock.no{color:var(--red)}
+.price-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:auto;padding-top:10px}
+.price{font-size:19px;font-weight:850;color:var(--navy2)}
+.price small{font-size:10px;font-weight:500;color:var(--muted)}
+.addbtn{padding:9px 11px;font-size:11px}
+.empty,.loading{grid-column:1/-1;text-align:center;padding:40px 18px;background:#fff;border:1px dashed #cbd9e6;border-radius:14px;color:var(--muted)}
+.empty strong{display:block;color:var(--navy);font-size:16px;margin-bottom:6px}
+.benefits{display:grid;grid-template-columns:repeat(3,1fr);gap:13px;margin:27px 0}
+.benefit{background:#fff;border:1px solid var(--line);border-radius:13px;padding:17px;display:flex;gap:12px;align-items:center}
+.benefit-icon{width:40px;height:40px;border-radius:11px;background:var(--blue2);display:grid;place-items:center;font-size:20px}
+.benefit b{display:block;font-size:13px;color:var(--navy)}
+.benefit small{color:var(--muted);font-size:11px}
+.panel{padding:22px;margin-bottom:17px}
+.panel h2,.panel h3{margin:0 0 8px;color:var(--navy2)}
+.muted{color:var(--muted);font-size:13px;line-height:1.6}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.form-field.full{grid-column:1/-1}
+.inline-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:13px}
+.cart-line{display:grid;grid-template-columns:1fr auto auto;gap:13px;align-items:center;padding:14px 0;border-bottom:1px solid var(--line)}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:29px;height:29px;padding:0;border-radius:7px}
+.summary-row{display:flex;justify-content:space-between;padding:10px 0;color:#526b82;font-size:13px}
+.order-card,.rx-card{padding:19px;margin-bottom:14px}
+.order-head{display:flex;justify-content:space-between;align-items:start;gap:12px;flex-wrap:wrap}
+.status-pill{padding:7px 11px;border-radius:20px;background:#eaf4ff;color:#155d98;font-size:11px;font-weight:800}
+.status-pill.good{background:#e9f8f1;color:#13764f}
+.order-items{font-size:13px;line-height:1.8;color:#51697f}
+.otp-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#eaf5ff;border:1px solid #b9d6ed;border-radius:11px;padding:12px 15px;margin:12px 0}
+.otp-banner.active{background:#e9f8f1;border-color:#9ad8be}
+.otp-code{font-size:20px;font-weight:850;letter-spacing:4px;color:var(--navy2);background:#fff;border:1px dashed var(--blue);padding:5px 13px;border-radius:8px}
+.timeline{display:flex;margin:22px 0 12px;overflow-x:auto}
+.step{flex:1;min-width:100px;text-align:center;position:relative;font-size:10px;color:#8a9aab}
+.step:before{content:"";height:3px;background:#dce5ed;position:absolute;top:9px;left:-50%;right:50%}
+.step:first-child:before{display:none}
+.dot{width:19px;height:19px;border-radius:50%;border:3px solid #cbd6e0;background:#fff;display:block;margin:0 auto 7px;position:relative;z-index:1}
+.step.done{color:var(--green);font-weight:800}
+.step.done .dot{background:var(--green);border-color:var(--green)}
+.step.done:before{background:var(--green)}
+.packing-photo{max-width:180px;max-height:140px;object-fit:cover;border-radius:9px;border:1px solid var(--line);display:block;margin:10px 0}
+.drawer-shade,.modal-shade{position:fixed;inset:0;background:#102a4380;z-index:40}
+.drawer{position:fixed;z-index:41;right:0;top:0;height:100dvh;width:min(430px,94vw);background:#fff;padding:20px;display:flex;flex-direction:column}
+.drawer-head,.modal-top{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line);padding-bottom:13px}
+.drawer-head h2,.modal h2{margin:0;color:var(--navy)}
+.close{border:0;background:#f0f4f8;border-radius:50%;width:35px;height:35px;font-size:22px;color:#456}
+.drawer-content{overflow:auto;flex:1;padding-top:10px}
+.drawer-bottom{border-top:1px solid var(--line);padding-top:15px}
+.modal-shade{z-index:50;display:grid;place-items:center;padding:15px}
+.modal{background:#fff;width:min(480px,100%);max-height:92dvh;overflow:auto;border-radius:17px;padding:24px;box-shadow:0 20px 70px #071b2d55}
+.modal .form-field{margin:12px 0}
+.switch{color:var(--blue);font-weight:750;cursor:pointer}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);z-index:80;background:#123b63;color:#fff;padding:13px 18px;border-radius:10px;max-width:90%;font-size:13px}
+footer{background:#0b2947;color:#c8d9e8;margin-top:45px;padding:28px 20px;text-align:center;font-size:12px;line-height:1.8}
+@media(max-width:1000px){.product-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.location-grid{grid-template-columns:1fr 1fr 1fr}.location-grid button{width:100%}}
+@media(max-width:700px){
+.topbar{padding:10px 13px;gap:10px}.brand{min-width:0}
+.global-search{order:3;flex-basis:100%}.top-actions{margin-left:auto}
+.top-actions button{padding:8px 10px;font-size:11px}
+.container{padding:0 13px;margin:16px auto}.hero{padding:25px 21px}
+.hero-art{width:100px;height:100px;font-size:60px}
+.product-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.product{padding:10px}.product-img{height:125px}
+.location-grid{grid-template-columns:1fr 1fr}.location-grid .wide{grid-column:1/-1}
+.benefits{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}
+.form-field.full{grid-column:auto}.cart-line{grid-template-columns:1fr auto}
+.cart-line .line-price{grid-column:1/-1}.section-head h2{font-size:21px}
+}
+@media(max-width:390px){.product-grid{grid-template-columns:1fr}.product-img{height:160px}.hero-art{display:none}.location-grid{grid-template-columns:1fr}}
+</style>
+</head>
+
+<body>
+<header class="topbar">
+<a class="brand" href="#" onclick="return false">
+<span class="brandmark">✚</span>
+<span><span class="brandname">Medi<span>Nexus</span></span><small>MEDICINE STORE</small></span>
+</a>
+<div class="global-search">
+<input id="globalSearch" placeholder="Search medicines, strength, company or type...">
+<button id="globalSearchBtn">Search</button>
+</div>
+<div class="top-actions">
+<button id="cartOpen">Cart <b id="cartCount">0</b></button>
+<button id="accountBtn">Login / Register</button>
+<button id="logoutBtn" class="hidden">Sign out</button>
+</div>
+</header>
+
+<div class="navrow"><nav class="navinner">
+<button class="navbtn active" data-page="store">Home / Medicines</button>
+<button class="navbtn" data-page="prescription">Order by Prescription</button>
+<button class="navbtn" data-page="orders">My Orders</button>
+<button class="navbtn" data-page="account">My Account</button>
+</nav></div>
+
+<main class="container">
+
+<section id="storePage">
+<div class="hero">
+<div class="hero-copy">
+<p class="eyebrow">YOUR HEALTH, WITHIN REACH</p>
+<h1>Find your medicines.<br><em>Choose your hospital.</em></h1>
+<p>Explore medicine availability from participating hospitals, compare local stock and prices, and choose home delivery or hospital collection.</p>
+</div>
+<div class="hero-art">✚</div>
+</div>
+
+<div class="trustrow">
+<span>✓ Hospital-verified stock</span>
+<span>✓ Clear hospital-wise pricing</span>
+<span>✓ Delivery or collection</span>
+</div>
+
+<section class="search-panel">
+<div class="section-head" style="margin:0">
+<div><h2>Find hospital stock</h2><p>Browse medicines first, then narrow results by your location or hospital.</p></div>
+</div>
+<div class="location-grid">
+<div class="field wide"><label>Hospital name or area</label><input id="hospitalFilter" placeholder="Search hospital or locality"></div>
+<div class="field"><label>District</label><input id="districtFilter" placeholder="Your district"></div>
+<div class="field"><label>State</label><input id="stateFilter" placeholder="Your state"></div>
+<button class="primary" id="applyLocation">Find stock</button>
+<button class="outline" id="clearLocation">Clear</button>
+</div>
+</section>
+
+<div class="section-head">
+<div><p class="eyebrow">MEDICINE CATALOGUE</p><h2>Shop medicines</h2><p>Each listing shows the hospital holding the stock.</p></div>
+<span class="result-count" id="resultCount">Loading stock…</span>
+</div>
+
+<div class="filters">
+<select id="sortFilter">
+<option value="relevance">Sort: Recommended</option>
+<option value="priceLow">Price: Low to high</option>
+<option value="priceHigh">Price: High to low</option>
+<option value="name">Name: A to Z</option>
+</select>
+<label class="check"><input type="checkbox" id="availableOnly" checked> Available only</label>
+<select id="hospitalSelect"><option value="">All hospitals</option></select>
+</div>
+
+<div id="medicineGrid" class="product-grid"><div class="loading">Loading hospital stock…</div></div>
+
+<div class="benefits">
+<div class="benefit"><span class="benefit-icon">🏥</span><div><b>Hospital-based inventory</b><small>See which hospital has the medicine.</small></div></div>
+<div class="benefit"><span class="benefit-icon">📦</span><div><b>Flexible fulfilment</b><small>Choose delivery or hospital collection.</small></div></div>
+<div class="benefit"><span class="benefit-icon">🧾</span><div><b>Prescription support</b><small>Send a prescription for hospital review.</small></div></div>
+</div>
+</section>
+
+<section id="prescriptionPage" class="hidden">
+<div class="section-head">
+<div><p class="eyebrow">PRESCRIPTION SERVICE</p><h2>Order by prescription</h2><p>Send your prescription to a hospital for review.</p></div>
+</div>
+<div class="panel">
+<div class="form-grid">
+<div class="form-field"><label>Choose hospital *</label><select id="rxHospital"><option value="">Select hospital</option></select></div>
+<div class="form-field"><label>Prescription image or PDF *</label><input type="file" id="rxFile" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" capture="environment"></div>
+<div class="form-field"><label>Receive by</label><select id="rxDeliveryType"><option value="delivery">Home delivery</option><option value="collection">Hospital collection</option></select></div>
+<div class="form-field full" id="rxAddressField"><label>Delivery address *</label><textarea id="rxDeliveryAddress" rows="2" placeholder="House, street, town, district and PIN code"></textarea></div>
+<div class="form-field full"><label>Note for hospital (optional)</label><textarea id="rxNote" rows="3" placeholder="Add a note for the hospital"></textarea></div>
+</div>
+<p class="muted">Accepted formats: JPG, PNG, WEBP or PDF. Maximum file size: 4 MB.</p>
+<button class="primary" id="sendPrescription">Submit prescription</button>
+<p id="rxMessage" class="muted"></p>
+</div>
+</section>
+
+<section id="ordersPage" class="hidden">
+<div class="section-head">
+<div><p class="eyebrow">ORDER HISTORY</p><h2>My orders</h2><p>Track hospital preparation and delivery progress.</p></div>
+<button class="outline" id="refreshOrders">Refresh</button>
+</div>
+<div class="filters" id="orderFilters">
+<button class="outline" data-order-filter="active">Active</button>
+<button class="outline" data-order-filter="completed">Completed</button>
+<button class="outline" data-order-filter="all">All</button>
+</div>
+<div id="ordersList"></div>
+</section>
+
+<section id="accountPage" class="hidden">
+<div class="section-head">
+<div><p class="eyebrow">CUSTOMER PROFILE</p><h2>My account</h2><p>Manage your customer details and saved delivery address.</p></div>
+</div>
+<div class="panel" id="profilePanel"><p class="muted">Sign in to view your account.</p></div>
+<div class="panel">
+<h3>Saved delivery address</h3>
+<p class="muted">This address is stored in this browser to make checkout quicker.</p>
+<div class="form-grid">
+<div class="form-field full"><label>House / flat / room number and street</label><input id="addrLine1"></div>
+<div class="form-field"><label>Village / town</label><input id="addrTown"></div>
+<div class="form-field"><label>Landmark</label><input id="addrLandmark"></div>
+<div class="form-field"><label>District</label><input id="addrDistrict"></div>
+<div class="form-field"><label>PIN code</label><input id="addrPin" inputmode="numeric" maxlength="6"></div>
+</div>
+<div class="inline-actions">
+<button class="primary" id="saveAddress">Save address</button>
+<button class="outline" id="clearAddress">Clear address</button>
+</div>
+</div>
+</section>
+</main>
+
+<div id="drawerShade" class="drawer-shade hidden"></div>
+<aside id="cartDrawer" class="drawer hidden">
+<div class="drawer-head"><h2>Your cart</h2><button class="close" id="cartClose">×</button></div>
+<div id="cartItems" class="drawer-content"></div>
+<div class="drawer-bottom">
+<div class="summary-row"><span>Estimated total</span><b id="cartTotal">₹0.00</b></div>
+<button class="primary" style="width:100%" id="checkoutBtn">Continue to checkout</button>
+<p class="muted">One order can be placed from one hospital at a time. Final price and availability are confirmed by the hospital.</p>
+</div>
+</aside>
+
+<div id="authShade" class="modal-shade hidden">
+<div class="modal">
+<div class="modal-top">
+<div><p class="eyebrow">MEDINEXUS CUSTOMER ACCOUNT</p><h2 id="authTitle">Welcome back</h2></div>
+<button class="close" id="authClose">×</button>
+</div>
+<form id="authForm">
+<div id="registerFields" class="hidden">
+<div class="form-field"><label>Full name *</label><input id="regName" autocomplete="name"></div>
+<div class="form-field"><label>Phone number *</label><input id="regPhone" autocomplete="tel"></div>
+<div class="form-field"><label>District *</label><input id="regDistrict" placeholder="e.g. Udupi"></div>
+<div class="form-field"><label>State *</label><input id="regState" value="Karnataka"></div>
+</div>
+<div class="form-field"><label>Email address</label><input id="authEmail" type="email" required autocomplete="email"></div>
+<div class="form-field"><label>Password</label><input id="authPassword" type="password" required autocomplete="current-password"></div>
+<button class="primary" style="width:100%" id="authSubmit">Sign in</button>
+</form>
+<p class="muted" id="authSwitch">New to MediNexus? <span class="switch" id="switchAuth">Create an account</span></p>
+<p id="authMessage" class="muted"></p>
+</div>
+</div>
+
+<div id="checkoutShade" class="modal-shade hidden">
+<div class="modal">
+<div class="modal-top">
+<div><p class="eyebrow">SECURE CHECKOUT</p><h2>How would you like to receive it?</h2></div>
+<button class="close" id="checkoutClose">×</button>
+</div>
+<div class="form-field"><label>Receiving method</label>
+<select id="deliveryType"><option value="delivery">Home delivery</option><option value="collection">Hospital collection</option></select>
+</div>
+<div id="deliveryFields">
+<div class="form-field"><label>Contact number</label><input id="deliveryPhone" inputmode="tel"></div>
+<div class="form-field"><label>House / flat / room, street</label><input id="deliveryLine1"></div>
+<div class="form-grid">
+<div class="form-field"><label>Village / town</label><input id="deliveryTown"></div>
+<div class="form-field"><label>Landmark</label><input id="deliveryLandmark"></div>
+<div class="form-field"><label>District</label><input id="deliveryDistrict"></div>
+<div class="form-field"><label>PIN code</label><input id="deliveryPin" inputmode="numeric" maxlength="6"></div>
+</div>
+</div>
+<div class="form-field">
+<label>Prescription (optional)</label>
+<input type="file" id="checkoutPrescription" accept="image/*,.pdf" capture="environment">
+<p class="muted">Upload a prescription if the hospital requires it. Maximum 5 MB.</p>
+</div>
+<button class="primary" style="width:100%;margin-top:12px" id="placeOrder">Place order</button>
+<p class="muted" id="checkoutMessage"></p>
+</div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<footer>
+MediNexus Customer Portal<br>
+Hospital stock and prices are subject to confirmation. Prescription medicines are supplied only after appropriate hospital/pharmacist review.
+</footer>
+
+<script>
+const API = window.location.origin;
+const $ = id => document.getElementById(id);
+
+const TOKEN_KEY = "mn_customer_token";
+const USER_KEY = "mn_customer";
+const LEGACY_TOKEN_KEY = "medinexus_customer_token";
+const LEGACY_USER_KEY = "medinexus_customer";
+const ADDR_KEY = "medinexus_saved_address";
+
+function safeJSON(value){try{return JSON.parse(value)}catch(_){return null}}
+
+let token = sessionStorage.getItem(TOKEN_KEY)
+ || localStorage.getItem(TOKEN_KEY)
+ || localStorage.getItem(LEGACY_TOKEN_KEY) || "";
+
+let customer = safeJSON(sessionStorage.getItem(USER_KEY))
+ || safeJSON(localStorage.getItem(USER_KEY))
+ || safeJSON(localStorage.getItem(LEGACY_USER_KEY));
+
+let hospitals=[],catalogue=[],cart=[],authMode="login";
+let pendingCheckout=false,toastTimer;
+
+function esc(value){
+ return String(value??"").replace(/[&<>"']/g,c=>({
+ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+ }[c]));
+}
+function money(value){return "₹"+Number(value||0).toFixed(2)}
+function toast(message){
+ $("toast").textContent=message;
+ $("toast").classList.remove("hidden");
+ clearTimeout(toastTimer);
+ toastTimer=setTimeout(()=>$("toast").classList.add("hidden"),3200);
+}
+
+async function api(path,options={}){
+ const headers={...(options.headers||{})};
+ if(token)headers.Authorization="Bearer "+token;
+ if(options.body && !(options.body instanceof FormData))
+  headers["Content-Type"]="application/json";
+
+ const response=await fetch(API+path,{
+  ...options,headers,credentials:"same-origin"
+ });
+ const raw=await response.text();
+ let data={};
+ try{data=raw?JSON.parse(raw):{}}
+ catch(_){data={error:raw||"The server returned an unreadable response."}}
+
+ if(!response.ok)
+  throw new Error(data.error||data.message||("Request failed ("+response.status+")."));
+
+ return data;
+}
+
+function requireLogin(){
+ if(!token){openAuth("login");return false}
+ return true;
+}
+
+function openAuth(mode="login"){
+ $("authShade").classList.remove("hidden");
+ setAuthMode(mode);
+}
+function closeAuth(){$("authShade").classList.add("hidden")}
+
+function setAuthMode(mode){
+ authMode=mode;
+ const reg=mode==="register";
+ $("registerFields").classList.toggle("hidden",!reg);
+ $("authTitle").textContent=reg?"Create your customer account":"Welcome back";
+ $("authSubmit").textContent=reg?"Create account":"Sign in";
+ $("authSwitch").innerHTML=reg
+  ?'Already have an account? <span class="switch" id="switchAuth">Sign in</span>'
+  :'New to MediNexus? <span class="switch" id="switchAuth">Create an account</span>';
+ $("switchAuth").onclick=()=>setAuthMode(reg?"login":"register");
+ $("authMessage").textContent="";
+}
+
+$("accountBtn").onclick=()=>token?openPage("account"):openAuth("login");
+$("authClose").onclick=closeAuth;
+$("authShade").addEventListener("click",e=>{
+ if(e.target===$("authShade"))closeAuth();
+});
+
+$("authForm").onsubmit=async e=>{
+ e.preventDefault();
+ const body={
+  email:$("authEmail").value.trim(),
+  password:$("authPassword").value
+ };
+
+ if(authMode==="register"){
+  body.name=$("regName").value.trim();
+  body.phone=$("regPhone").value.trim();
+  body.district=$("regDistrict").value.trim();
+  body.state=$("regState").value.trim();
+
+  if(!body.name||!body.phone||!body.district||!body.state){
+   $("authMessage").textContent="Please complete all profile fields.";
+   return;
+  }
+ }
+
+ try{
+  const data=await api(
+   authMode==="register"?"/api/store/register":"/api/store/login",
+   {method:"POST",body:JSON.stringify(body)}
+  );
+
+  if(!data.token)throw new Error("The server did not return a customer login token.");
+
+  token=data.token;
+  customer=data.customer||body;
+
+  sessionStorage.setItem(TOKEN_KEY,token);
+  sessionStorage.setItem(USER_KEY,JSON.stringify(customer));
+  localStorage.setItem(TOKEN_KEY,token);
+  localStorage.setItem(USER_KEY,JSON.stringify(customer));
+  localStorage.setItem(LEGACY_TOKEN_KEY,token);
+  localStorage.setItem(LEGACY_USER_KEY,JSON.stringify(customer));
+
+  closeAuth();
+  updateAccountUI();
+  applyProfileDefaults();
+  toast(authMode==="register"?"Account created successfully.":"Welcome back!");
+
+  if(pendingCheckout){
+   pendingCheckout=false;
+   openCheckout();
+  }
+ }catch(err){
+  $("authMessage").textContent=err.message;
+ }
+};
+
+function logout(){
+ token="";
+ customer=null;
+ cart=[];
+ [TOKEN_KEY,USER_KEY,LEGACY_TOKEN_KEY,LEGACY_USER_KEY].forEach(k=>localStorage.removeItem(k));
+ [TOKEN_KEY,USER_KEY].forEach(k=>sessionStorage.removeItem(k));
+ updateCartCount();
+ updateAccountUI();
+ renderCart();
+ toast("You have signed out.");
+ openPage("store");
+}
+$("logoutBtn").onclick=logout;
+
+function updateAccountUI(){
+ $("accountBtn").textContent=token?(customer?.name||"My account"):"Login / Register";
+ $("logoutBtn").classList.toggle("hidden",!token);
+
+ $("profilePanel").innerHTML=token
+ ?`<h3>${esc(customer?.name||"Customer")}</h3>
+ <p class="muted">${esc(customer?.email||"")}<br>
+ ${esc(customer?.phone||"")}<br>
+ ${esc([customer?.district,customer?.state].filter(Boolean).join(", "))}</p>
+ <button class="outline" onclick="logout()">Sign out</button>`
+ :'<p class="muted">Sign in to view your customer details.</p><button class="primary" onclick="openAuth(\'login\')">Login / Create account</button>';
+}
+
+function openPage(page){
+ ["store","prescription","orders","account"].forEach(p=>{
+  $(p+"Page").classList.toggle("hidden",p!==page);
+ });
+ document.querySelectorAll("[data-page]").forEach(b=>{
+  b.classList.toggle("active",b.dataset.page===page);
+ });
+
+ if(page==="orders"&&requireLogin())loadOrders();
+ if(page==="prescription"&&requireLogin()){}
+ if(page==="account"){updateAccountUI();loadAddress()}
+
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelectorAll("[data-page]").forEach(b=>{
+ b.onclick=()=>openPage(b.dataset.page);
+});
+
+// HOSPITALS
+async function loadHospitals(){
+ $("resultCount").textContent="Loading hospitals…";
+
+ try{
+  const data=await api("/api/store/hospitals");
+  hospitals=Array.isArray(data.hospitals)?data.hospitals:[];
+  hospitals=hospitals.map(h=>({...h,id:String(h.id||h._id||"")}))
+   .filter(h=>h.id&&h.name);
+
+  renderHospitalOptions();
+
+  if(!hospitals.length){
+   catalogue=[];
+   renderCatalogue();
+   $("medicineGrid").innerHTML='<div class="empty"><strong>No hospitals are registered yet</strong>Hospitals registered in MediNexus will appear here.</div>';
+   $("resultCount").textContent="0 hospitals";
+   return;
+  }
+
+  await loadCatalogue();
+ }catch(err){
+  $("hospitalSelect").innerHTML='<option value="">Could not load hospitals</option>';
+  $("rxHospital").innerHTML='<option value="">Could not load hospitals</option>';
+  $("medicineGrid").innerHTML=`<div class="empty"><strong>Unable to load hospitals</strong>${esc(err.message)}</div>`;
+  $("resultCount").textContent="Hospital connection failed";
+  console.error(err);
+ }
+}
+
+function renderHospitalOptions(){
+ const selected=$("hospitalSelect").value;
+ const rxSelected=$("rxHospital").value;
+
+ const options=hospitals.map(h=>
+  `<option value="${esc(h.id)}">${esc(h.name)}${h.district?" · "+esc(h.district):""}</option>`
+ ).join("");
+
+ $("hospitalSelect").innerHTML='<option value="">All hospitals</option>'+options;
+ $("rxHospital").innerHTML='<option value="">Select hospital</option>'+options;
+
+ if(hospitals.some(h=>h.id===selected))$("hospitalSelect").value=selected;
+ if(hospitals.some(h=>h.id===rxSelected))$("rxHospital").value=rxSelected;
+
+ if(customer?.district)$("districtFilter").value=customer.district;
+ if(customer?.state)$("stateFilter").value=customer.state;
+}
+
+// CATALOGUE
+async function loadCatalogue(){
+ $("medicineGrid").innerHTML='<div class="loading">Checking available hospital stock…</div>';
+ $("resultCount").textContent="Loading medicine stock…";
+
+ const results=[],failures=[];
+ const batchSize=4;
+
+ for(let i=0;i<hospitals.length;i+=batchSize){
+  const batch=hospitals.slice(i,i+batchSize);
+  const fetched=await Promise.allSettled(batch.map(h=>
+   api("/api/store/medicines?hospital="+encodeURIComponent(h.id))
+  ));
+
+  fetched.forEach((r,index)=>{
+   const fallback=batch[index];
+
+   if(r.status==="fulfilled"){
+    const responseHospital=r.value.hospital||fallback;
+
+    (Array.isArray(r.value.medicines)?r.value.medicines:[]).forEach(m=>{
+     results.push({
+      ...m,
+      id:String(m.id||m._id||m.code||""),
+      hospital_id:String(responseHospital.id||responseHospital._id||fallback.id),
+      hospital_name:responseHospital.name||fallback.name,
+      hospital_address:responseHospital.address||fallback.address||"",
+      hospital_district:responseHospital.district||fallback.district||"",
+      hospital_state:responseHospital.state||fallback.state||""
+     });
+    });
+   }else{
+    failures.push(fallback.name+": "+(r.reason?.message||"Could not load stock"));
+   }
+  });
+ }
+
+ catalogue=results;
+ renderCatalogue();
+
+ if(!results.length&&failures.length){
+  $("medicineGrid").innerHTML=`<div class="empty"><strong>Hospital list loaded, but stock could not be retrieved</strong>${esc(failures.slice(0,3).join(" · "))}</div>`;
+  $("resultCount").textContent="Stock API error";
+ }else if(failures.length){
+  $("resultCount").textContent=results.length+" listings · some hospitals unavailable";
+ }
+}
+
+function isAvailable(m){
+ if(typeof m.available==="boolean")return m.available;
+ return Number(m.available_qty||0)>0;
+}
+
+function filteredCatalogue(){
+ const q=$("globalSearch").value.trim().toLowerCase();
+ const hospital=$("hospitalSelect").value;
+ const hq=$("hospitalFilter").value.trim().toLowerCase();
+ const district=$("districtFilter").value.trim().toLowerCase();
+ const state=$("stateFilter").value.trim().toLowerCase();
+
+ let rows=catalogue.filter(m=>{
+  const searchable=[
+   m.name,m.strength,m.category,m.company,m.code,
+   m.hospital_name,m.hospital_address,m.hospital_district,m.hospital_state
+  ].join(" ").toLowerCase();
+
+  return (!q||searchable.includes(q))
+   &&(!hospital||m.hospital_id===hospital)
+   &&(!hq||[m.hospital_name,m.hospital_address].join(" ").toLowerCase().includes(hq))
+   &&(!district||(m.hospital_district||"").toLowerCase().includes(district))
+   &&(!state||(m.hospital_state||"").toLowerCase().includes(state))
+   &&(!$("availableOnly").checked||isAvailable(m));
+ });
+
+ const sort=$("sortFilter").value;
+ if(sort==="priceLow")rows.sort((a,b)=>(a.price??Infinity)-(b.price??Infinity));
+ if(sort==="priceHigh")rows.sort((a,b)=>(b.price??-Infinity)-(a.price??-Infinity));
+ if(sort==="name")rows.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+ return rows;
+}
+
+function renderCatalogue(){
+ const rows=filteredCatalogue();
+ $("resultCount").textContent=rows.length+" listings";
+
+ if(!rows.length){
+  $("medicineGrid").innerHTML='<div class="empty"><strong>No matching medicines found</strong>Try another medicine name, district or hospital, or turn off “Available only”.</div>';
+  return;
+ }
+
+ $("medicineGrid").innerHTML=rows.map(m=>{
+  const img=m.image
+   ?`<img src="${esc(m.image)}" alt="${esc(m.name)}" onerror="this.parentElement.innerHTML='💊'">`
+   :"💊";
+  const canAdd=isAvailable(m);
+
+  return `<article class="product">
+   <div class="product-img">${img}</div>
+   <h3>${esc(m.name)}</h3>
+   <div class="product-meta">${esc([m.strength,m.category,m.company,m.pack].filter(Boolean).join(" · "))}</div>
+   <div class="hospital-tag">🏥 ${esc(m.hospital_name)}${m.hospital_district?" · "+esc(m.hospital_district):""}</div>
+   <div class="stock ${canAdd?"yes":"no"}">${canAdd?"In stock · "+Number(m.available_qty||0)+" "+esc(m.unit||"units"):"Currently unavailable"}</div>
+   <div class="price-row">
+    <div class="price">${m.price==null?"Price on request":money(m.price)}<small>${m.price==null?"":" / unit"}</small></div>
+    <button class="primary addbtn" ${canAdd?"":"disabled"} onclick="addToCart('${esc(m.id)}','${esc(m.hospital_id)}')">Add to cart</button>
+   </div>
+  </article>`;
+ }).join("");
+}
+
+["globalSearch","hospitalFilter","districtFilter","stateFilter"].forEach(id=>{
+ $(id).addEventListener("input",renderCatalogue);
+});
+$("globalSearchBtn").onclick=renderCatalogue;
+$("globalSearch").addEventListener("keydown",e=>{
+ if(e.key==="Enter")renderCatalogue();
+});
+$("applyLocation").onclick=renderCatalogue;
+$("clearLocation").onclick=()=>{
+ ["hospitalFilter","districtFilter","stateFilter"].forEach(id=>$(id).value="");
+ $("hospitalSelect").value="";
+ renderCatalogue();
+};
+["hospitalSelect","sortFilter","availableOnly"].forEach(id=>{
+ $(id).onchange=renderCatalogue;
+});
+
+// CART
+function addToCart(id,hospitalId){
+ const m=catalogue.find(x=>x.id===id&&x.hospital_id===hospitalId);
+ if(!m)return;
+
+ if(cart.length&&cart[0].hospital_id!==hospitalId){
+  const ok=confirm("Your cart contains medicines from another hospital. Clear it and add this hospital's medicine?");
+  if(!ok)return;
+  cart=[];
+ }
+
+ const existing=cart.find(x=>x.medicine_id===id&&x.hospital_id===hospitalId);
+
+ if(existing){
+  existing.quantity=Math.min(existing.quantity+1,Number(m.available_qty)||99);
+ }else{
+  cart.push({
+   medicine_id:m.id,name:m.name,strength:m.strength,
+   category:m.category,company:m.company,price:m.price,
+   unit:m.unit,quantity:1,hospital_id:hospitalId,
+   hospital_name:m.hospital_name,available_qty:m.available_qty
+  });
+ }
+
+ updateCartCount();
+ renderCart();
+ toast("Added to your cart.");
+}
+
+function updateCartCount(){
+ $("cartCount").textContent=cart.reduce((n,x)=>n+x.quantity,0);
+}
+
+function renderCart(){
+ if(!cart.length){
+  $("cartItems").innerHTML='<div class="empty"><strong>Your cart is empty</strong>Browse medicines and add items to your cart.</div>';
+  $("cartTotal").textContent=money(0);
+  $("checkoutBtn").disabled=true;
+  return;
+ }
+
+ $("checkoutBtn").disabled=false;
+
+ $("cartItems").innerHTML=cart.map((x,i)=>`
+  <div class="cart-line">
+   <div>
+    <b>${esc(x.name)}</b>
+    <div class="muted">${esc(x.strength||"")} · ${esc(x.hospital_name)}</div>
+    <div class="muted">${x.price==null?"Price on request":money(x.price)+" each"}</div>
+   </div>
+   <div class="qty">
+    <button class="secondary" onclick="changeQty(${i},-1)">−</button>
+    <b>${x.quantity}</b>
+    <button class="secondary" onclick="changeQty(${i},1)">+</button>
+   </div>
+   <div class="line-price">
+    <b>${x.price==null?"—":money(x.price*x.quantity)}</b>
+    <button class="danger" style="padding:6px 8px;margin-left:7px" onclick="removeCart(${i})">Remove</button>
+   </div>
+  </div>`).join("");
+
+ $("cartTotal").textContent=money(
+  cart.reduce((s,x)=>s+(Number(x.price)||0)*x.quantity,0)
+ );
+}
+
+function changeQty(i,d){
+ cart[i].quantity=Math.max(1,Math.min(Number(cart[i].available_qty)||99,cart[i].quantity+d));
+ renderCart();
+ updateCartCount();
+}
+function removeCart(i){
+ cart.splice(i,1);
+ renderCart();
+ updateCartCount();
+}
+function openCart(){
+ $("cartDrawer").classList.remove("hidden");
+ $("drawerShade").classList.remove("hidden");
+ renderCart();
+}
+function closeCart(){
+ $("cartDrawer").classList.add("hidden");
+ $("drawerShade").classList.add("hidden");
+}
+$("cartOpen").onclick=openCart;
+$("cartClose").onclick=closeCart;
+$("drawerShade").onclick=closeCart;
+
+// SAVED ADDRESS
+function loadAddress(){
+ const a=safeJSON(localStorage.getItem(ADDR_KEY))||{};
+ $("addrLine1").value=a.line1||"";
+ $("addrTown").value=a.town||"";
+ $("addrLandmark").value=a.landmark||"";
+ $("addrDistrict").value=a.district||customer?.district||"";
+ $("addrPin").value=a.pin||"";
+}
+function saveAddressObject(a){
+ localStorage.setItem(ADDR_KEY,JSON.stringify(a));
+}
+$("saveAddress").onclick=()=>{
+ const a={
+  line1:$("addrLine1").value.trim(),
+  town:$("addrTown").value.trim(),
+  landmark:$("addrLandmark").value.trim(),
+  district:$("addrDistrict").value.trim(),
+  pin:$("addrPin").value.trim()
+ };
+
+ if(!a.line1||!a.town||!/^\d{6}$/.test(a.pin)){
+  toast("Enter house/street, town and a valid 6-digit PIN code.");
+  return;
+ }
+
+ saveAddressObject(a);
+ toast("Delivery address saved on this device.");
+};
+$("clearAddress").onclick=()=>{
+ localStorage.removeItem(ADDR_KEY);
+ loadAddress();
+ toast("Saved address cleared.");
+};
+
+function applyProfileDefaults(){
+ if(customer?.district)$("districtFilter").value=customer.district;
+ if(customer?.state)$("stateFilter").value=customer.state;
+}
+
+// CHECKOUT
+function openCheckout(){
+ if(!cart.length){toast("Your cart is empty.");return}
+ if(!requireLogin()){
+  pendingCheckout=true;
+  closeCart();
+  return;
+ }
+
+ const a=safeJSON(localStorage.getItem(ADDR_KEY))||{};
+ $("deliveryPhone").value=customer?.phone||"";
+ $("deliveryLine1").value=a.line1||"";
+ $("deliveryTown").value=a.town||"";
+ $("deliveryLandmark").value=a.landmark||"";
+ $("deliveryDistrict").value=a.district||customer?.district||"";
+ $("deliveryPin").value=a.pin||"";
+ $("checkoutMessage").textContent="";
+ $("checkoutPrescription").value="";
+ $("checkoutShade").classList.remove("hidden");
+ closeCart();
+}
+$("checkoutBtn").onclick=openCheckout;
+$("checkoutClose").onclick=()=>$("checkoutShade").classList.add("hidden");
+
+$("deliveryType").onchange=()=>{
+ $("deliveryFields").classList.toggle("hidden",$("deliveryType").value!=="delivery");
+};
+
+function fileToDataURL(file){
+ return new Promise((resolve,reject)=>{
+  const r=new FileReader();
+  r.onload=()=>resolve(r.result);
+  r.onerror=()=>reject(new Error("Could not read the file."));
+  r.readAsDataURL(file);
+ });
+}
+
+$("placeOrder").onclick=async()=>{
+ if(!cart.length)return;
+
+ const type=$("deliveryType").value;
+ let address="";
+
+ if(type==="delivery"){
+  const a={
+   line1:$("deliveryLine1").value.trim(),
+   town:$("deliveryTown").value.trim(),
+   landmark:$("deliveryLandmark").value.trim(),
+   district:$("deliveryDistrict").value.trim(),
+   pin:$("deliveryPin").value.trim()
+  };
+
+  if(!a.line1||!a.town||!/^\d{6}$/.test(a.pin)){
+   $("checkoutMessage").textContent="Enter house/street, town and a valid 6-digit PIN code.";
+   return;
+  }
+
+  address=[a.line1,a.town,a.landmark,a.district,"PIN: "+a.pin].filter(Boolean).join(", ");
+  saveAddressObject(a);
+ }
+
+ const file=$("checkoutPrescription").files[0];
+ let prescription=null;
+
+ if(file){
+  if(file.size>5*1024*1024){
+   $("checkoutMessage").textContent="Prescription file must be smaller than 5 MB.";
+   return;
+  }
+ }
+
+ $("placeOrder").disabled=true;
+
+ try{
+  if(file)prescription=await fileToDataURL(file);
+
+  const payload={
+   hospital_id:cart[0].hospital_id,
+   items:cart.map(x=>({medicine_id:x.medicine_id,quantity:x.quantity})),
+   delivery_type:type,
+   delivery_address:address
+  };
+
+  // Keep the existing order API payload and optional prescription field.
+  if(prescription)payload.prescription=prescription;
+
+  const data=await api("/api/store/orders",{
+   method:"POST",
+   body:JSON.stringify(payload)
+  });
+
+  cart=[];
+  updateCartCount();
+  renderCart();
+  $("checkoutShade").classList.add("hidden");
+  toast(data.message||"Order placed successfully.");
+  openPage("orders");
+
+ }catch(err){
+  $("checkoutMessage").textContent=err.message;
+ }finally{
+  $("placeOrder").disabled=false;
+ }
+};
+
+// PRESCRIPTION REQUEST
+$("rxDeliveryType").addEventListener("change",()=>{
+ $("rxAddressField").classList.toggle("hidden",$("rxDeliveryType").value!=="delivery");
+});
+$("sendPrescription").onclick=async()=>{
+ if(!requireLogin())return;
+
+ const hospitalId=$("rxHospital").value;
+ const file=$("rxFile").files[0];
+
+ if(!hospitalId||!file){
+  $("rxMessage").textContent="Select a hospital and upload your prescription.";
+  return;
+ }
+ if(file.size>4*1024*1024){
+  $("rxMessage").textContent="File must be 4 MB or smaller.";
+  return;
+ }
+
+ const ext=file.name.split(".").pop().toLowerCase();
+ if(!["jpg","jpeg","png","webp","pdf"].includes(ext)){
+  $("rxMessage").textContent="Upload JPG, PNG, WEBP or PDF only.";
+  return;
+ }
+
+ $("sendPrescription").disabled=true;
+
+ try{
+  const data=await fileToDataURL(file);
+
+  const deliveryType=$("rxDeliveryType").value;
+  const deliveryAddress=$("rxDeliveryAddress").value.trim();
+  if(deliveryType==="delivery"&&!deliveryAddress){
+   $("rxMessage").textContent="Enter your delivery address.";
+   $("sendPrescription").disabled=false;
+   return;
+  }
+  const result=await api("/api/store/prescription-requests",{
+   method:"POST",
+   body:JSON.stringify({
+    hospital_id:hospitalId,
+    prescription:{name:file.name,type:file.type,data},
+    note:$("rxNote").value.trim(),
+    delivery_type:deliveryType,
+    delivery_address:deliveryAddress
+   })
+  });
+
+  $("rxMessage").textContent=result.message||"Prescription submitted.";
+  $("rxFile").value="";
+  $("rxNote").value="";
+  $("rxDeliveryAddress").value="";
+  toast("Prescription order sent to hospital.");
+  openPage("orders");
+
+ }catch(err){
+  $("rxMessage").textContent=err.message;
+ }finally{
+  $("sendPrescription").disabled=false;
+ }
+};
+
+// ORDERS
+let currentOrderFilter="active";
+async function loadOrders(){
+ if(!token)return;
+ $("ordersList").innerHTML='<div class="loading">Loading your orders…</div>';
+ try{
+  const [ordersData,rxData]=await Promise.all([
+   api("/api/store/orders"),
+   api("/api/store/prescription-requests")
+  ]);
+  const orders=(ordersData.orders||[]).map(o=>({...o,record_type:"medicine"}));
+  const prescriptions=(rxData.requests||[]).map(r=>({...r,order_code:r.request_code,record_type:"prescription",hospital:r.hospital,items:[],delivery_type:r.delivery_type||"delivery"}));
+  renderOrders([...orders,...prescriptions].sort((a,b)=>new Date(b.created_at||0)-new Date(a.created_at||0)));
+ }catch(err){
+  $("ordersList").innerHTML=`<div class="empty">${esc(err.message)}</div>`;
+ }
+}
+function renderOrders(rows){
+ const completedStatuses=["delivered","collected","cancelled","rejected"];
+ const active=rows.filter(o=>!completedStatuses.includes(String(o.status||"").toLowerCase()));
+ const completed=rows.filter(o=>completedStatuses.includes(String(o.status||"").toLowerCase()));
+ const visible=currentOrderFilter==="active"?active:currentOrderFilter==="completed"?completed:rows;
+ document.querySelectorAll("[data-order-filter]").forEach(b=>{
+  b.classList.toggle("primary",b.dataset.orderFilter===currentOrderFilter);
+  b.classList.toggle("outline",b.dataset.orderFilter!==currentOrderFilter);
+ });
+ if(!visible.length){
+  $("ordersList").innerHTML=`<div class="empty"><strong>No ${currentOrderFilter==="active"?"active ":currentOrderFilter==="completed"?"completed ":""}orders</strong>${currentOrderFilter==="active"?"New and ongoing orders will appear here.":"Your orders will appear here when available."}</div>`;
+  return;
+ }
+ const steps=["Ordered","Accepted","Packed","Shipped","Out for delivery","Delivered"];
+ $("ordersList").innerHTML=visible.map(o=>{
+  const status=(o.status||"Ordered").toLowerCase();
+  const isDelivery=/delivery|home/i.test(String(o.delivery_type||""));
+  const isRx=o.record_type==="prescription";
+  const showOtp=isDelivery&&status==="out for delivery"&&/^\d{4}$/.test(String(o.otp||""));
+  const otpBox=showOtp?`<div class="otp-banner active"><div><b>Delivery OTP</b><div class="muted">Share this 4-digit code with the delivery person at your door.</div></div><span class="otp-code">${esc(o.otp)}</span></div>`:"";
+  const locLogs=o.location_logs||[];
+  const locHistory=locLogs.length?`<div class="panel" style="background:#f8fbfe;box-shadow:none;padding:12px 15px;margin:10px 0"><b style="font-size:12px;color:var(--navy)">Live transit updates</b>${locLogs.map(l=>`<div class="muted" style="font-size:12px;margin-top:4px">📍 <b>${esc(l.location||"")}</b> ${l.time?"· "+new Date(l.time).toLocaleString():""}</div>`).join("")}</div>`:"";
+  const normalizedStatus=status==="submitted"?"ordered":status==="under review"?"accepted":status;
+  const tracking=steps.map((step,i)=>`<div class="step ${steps.findIndex(x=>x.toLowerCase()===normalizedStatus)>=i?"done":""}"><span class="dot"></span>${step}</div>`).join("");
+  const items=(o.items||[]).map(x=>`${esc(x.name)} × ${Number(x.quantity||1)}`).join("<br>");
+  const photo=o.packing_photo?`<p class="muted">Parcel packing photo</p><img class="packing-photo" src="${esc(o.packing_photo)}" alt="Hospital parcel photo">`:"";
+  const prescriptionInfo=isRx?`<p class="muted">Prescription: ${esc(o.file_name||"Uploaded prescription")} · ${esc(o.message||"Hospital review in progress")}</p>${o.prescription&&o.prescription.data?`<a class="outline" href="${esc(o.prescription.data)}" target="_blank" rel="noopener">View uploaded prescription</a>`:""}`:"";
+  const choice=!isRx&&(o.unavailable||[]).length&&!o.customer_choice?`<div class="panel" style="background:#fff9e9;box-shadow:none"><b>Availability needs your decision</b><p class="muted">${(o.unavailable||[]).map(x=>esc(x.name)+" · requested "+Number(x.quantity||0)+", available "+Number(x.available_quantity||0)).join("<br>")}</p><button class="primary" onclick="orderChoice('${esc(o.id)}','available_only')">Continue with available medicines</button><button class="danger" onclick="orderChoice('${esc(o.id)}','cancel')">Cancel order</button></div>`:"";
+  return `<article class="order-card"><div class="order-head"><div><b>${esc(o.order_code||o.id)}</b><p class="muted">${esc(o.hospital||"Hospital")} · ${o.created_at?new Date(o.created_at).toLocaleString():""} · ${isRx?"Prescription order":"Medicine order"}</p></div><span class="status-pill ${status==="delivered"||status==="collected"?"good":""}">${esc(o.status||"Ordered")}</span></div>${otpBox}<hr style="border:0;border-top:1px solid var(--line);margin:15px 0"><b style="font-size:12px">${isRx?"Prescription details":"Medicines"}</b><p class="order-items">${items|| (isRx?"Prescription submitted for hospital review":"Medicine details")}</p>${prescriptionInfo}<p class="muted">Method: ${isDelivery?"Home delivery":"Hospital collection"}${o.delivery_address?" · "+esc(o.delivery_address):""}</p>${photo}${choice}${!completedStatuses.includes(status)?`<div class="timeline">${tracking}</div>${locHistory}`:""}${!isRx?`<button class="outline" onclick="repeatOrder('${esc(o.id)}')">Repeat order</button>`:""}</article>`;
+ }).join("");
+}
+document.querySelectorAll("[data-order-filter]").forEach(b=>b.addEventListener("click",()=>{currentOrderFilter=b.dataset.orderFilter;loadOrders();}));
+
+async function orderChoice(id,choice){
+ const prompt=choice==="cancel"?"Cancel this order?":"Continue with only the available medicines?";
+ if(!confirm(prompt))return;
+
+ try{
+  const data=await api("/api/store/orders/"+encodeURIComponent(id)+"/choice",{
+   method:"PATCH",body:JSON.stringify({choice})
+  });
+  toast(data.message||"Your choice was saved.");
+  loadOrders();
+ }catch(err){
+  toast(err.message);
+ }
+}
+
+async function repeatOrder(id){
+ try{
+  const data=await api("/api/store/orders");
+  const order=(data.orders||[]).find(x=>String(x.id)===String(id));
+  if(!order)return;
+
+  const hospital=hospitals.find(h=>
+   h.name===order.hospital||h.id===String(order.hospital_id)
+  );
+
+  if(!hospital){
+   toast("Hospital is no longer listed. Please search again.");
+   return;
+  }
+
+  const fresh=await api("/api/store/medicines?hospital="+encodeURIComponent(hospital.id));
+  let added=0;
+
+  for(const old of (order.items||[])){
+   const m=(fresh.medicines||[]).find(x=>
+    String(x.id||x._id||x.code)===String(old.medicine_id)&&
+    (x.available===true||Number(x.available_qty||0)>0)
+   );
+   if(!m)continue;
+
+   if(cart.length&&cart[0].hospital_id!==hospital.id)cart=[];
+
+   const medicineId=String(m.id||m._id||m.code);
+   const existing=cart.find(x=>
+    x.medicine_id===medicineId&&x.hospital_id===hospital.id
+   );
+
+   if(existing){
+    existing.quantity+=Number(old.quantity)||1;
+   }else{
+    cart.push({
+     medicine_id:medicineId,
+     name:m.name,
+     strength:m.strength,
+     category:m.category,
+     company:m.company,
+     price:m.price,
+     unit:m.unit,
+     quantity:Number(old.quantity)||1,
+     hospital_id:hospital.id,
+     hospital_name:hospital.name,
+     available_qty:m.available_qty
+    });
+   }
+   added++;
+  }
+
+  updateCartCount();
+  renderCart();
+
+  if(added){
+   openCart();
+   toast("Available items added to your cart.");
+  }else{
+   toast("No items from this order are currently available.");
+  }
+ }catch(err){
+  toast(err.message);
+ }
+}
+
+$("refreshOrders").onclick=loadOrders;
+
+// Keep My Orders in sync while the customer is viewing it.
+setInterval(()=>{
+ if(token && $("ordersPage") && !$("ordersPage").classList.contains("hidden")) loadOrders();
+},20000);
+
+
+// START
+function start(){
+ updateAccountUI();
+ applyProfileDefaults();
+ loadAddress();
+ renderCart();
+ updateCartCount();
+ loadHospitals();
+}
+start();
+</script>
+</body>
+</html>

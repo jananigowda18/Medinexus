@@ -8,6 +8,7 @@ import jwt
 from bson import ObjectId
 from dotenv import load_dotenv
 from flask import Flask, g, jsonify, request, send_file
+from flask.json.provider import DefaultJSONProvider
 from openpyxl import Workbook
 from openpyxl.styles import Font
 from pymongo import MongoClient
@@ -27,6 +28,8 @@ def ensure_indexes():
     specs = [("users", "email", True), ("orgs", "code", True), ("meds", "org", False), ("stock", "org", False),
              ("reqs", "org", False), ("moves", "org", False), ("log", "org", False),
              ("xreqs", "from_org", False), ("xreqs", "to_org", False),
+             ("customers", "email", True), ("orders", "customer_id", False),
+             ("orders", "org", False), ("orders", "delivery_user", False),
              ("meds", [("org", 1), ("code", 1)], True), ("reqs", [("org", 1), ("code", 1)], True)]
     for coll, field, unique in specs:
         try:
@@ -38,6 +41,18 @@ def ensure_indexes():
 ensure_indexes()
 
 app = Flask(__name__, static_folder="static", static_url_path="")
+
+
+class CustomJSONProvider(DefaultJSONProvider):
+    def default(self, o):
+        if isinstance(o, ObjectId):
+            return str(o)
+        if isinstance(o, dt.datetime):
+            return o.isoformat() + "Z"
+        return super().default(o)
+
+
+app.json = CustomJSONProvider(app)
 MGR = ("admin", "inventory")
 
 
@@ -119,9 +134,6 @@ def index():
 
 
 # ---------- sending codes and emails ----------
-# Email uses SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, SMTP_FROM in .env).
-# SMS uses SMS_PROVIDER = twilio | fast2sms (see .env.example). Without settings the app runs in
-# development mode and prints codes/emails in this window instead of sending them.
 LAST_EMAIL_ERROR = {"msg": ""}
 
 
@@ -240,7 +252,6 @@ def digest_lines(items):
 
 
 def alert_recipients(o):
-    """Main (organization) email first, then every approved admin and inventory head. Duplicates removed."""
     seen, out = set(), []
     for a in [o.get("email")] + [u.get("email") for u in db.users.find({"org": o["_id"], "status": "approved"}) if u.get("role") in MGR]:
         a = (a or "").strip().lower()
@@ -273,7 +284,7 @@ def run_alerts(org_id=None, force=False, only=None):
                 continue
             last = b.get("alerted_t")
             if not force and last is not None and last <= t:
-                continue  # already alerted at this window or a tighter one
+                continue
             items.append((b, meds.get(b["med"]), d, t))
         low = []
         for m in meds.values():
@@ -324,8 +335,6 @@ def alert_loop():
 
 
 def insert_coded(coll, prefix, doc):
-    """Insert with the next MED-001 / REQ-001 style code. If two people add at the same moment and get the
-    same code, the unique index rejects one of them and it simply tries the next number."""
     from pymongo.errors import DuplicateKeyError
     for _ in range(10):
         doc["code"] = "%s-%03d" % (prefix, db[coll].count_documents({"org": doc["org"]}) + 1)
@@ -345,7 +354,6 @@ def client_ip():
 
 
 def rate(key, limit, window):
-    """Simple per-server limit so nobody can hammer sign-in or flood email/SMS."""
     n = time.time()
     if len(_hits) > 5000:
         _hits.clear()
@@ -397,7 +405,7 @@ def register_start():
         org = db.orgs.find_one({"code": (b.get("orgCode") or "").strip().upper()})
         if not org:
             raise Err("ORGID not found. Ask your admin for the code.")
-        if b.get("role") not in ("admin", "inventory", "staff") or not (b.get("name") or "").strip():
+        if b.get("role") not in ("admin", "inventory", "staff", "delivery") or not (b.get("name") or "").strip():
             raise Err("Enter your name and choose a role.")
         data.update(name=b["name"].strip(), org=org["_id"], role=b["role"])
     else:
@@ -497,7 +505,7 @@ def xview(x, o):
          for k, v in x.items() if k not in ("_id", "from_org", "to_org")}
     d["id"] = str(x["_id"])
     d["dir"] = "out" if x["from_org"] == o else "in"
-    if x["status"] not in ("Accepted", "Delivered"):  # contact details are shared only after acceptance
+    if x["status"] not in ("Accepted", "Delivered"):
         for k in ("from_email", "from_addr", "from_phone", "to_email", "to_addr", "to_phone"):
             d.pop(k, None)
     return d
@@ -505,7 +513,7 @@ def xview(x, o):
 
 def org_view(o, adm):
     org = clean(db.orgs.find_one({"_id": o}))
-    if not adm:  # ORGID, license number and org email are admin-only
+    if not adm:
         for k in ("code", "lic", "email", "phone"):
             org.pop(k, None)
     return org
@@ -525,7 +533,6 @@ def password_forgot():
     db.resets.delete_many({"email": email})
     u = db.users.find_one({"email": email})
     pid, code = secrets.token_urlsafe(16), new_otp()
-    # The same answer is given whether or not the email exists, so nobody can probe for accounts.
     db.resets.insert_one({"_id": pid, "email": email, "uid": u["_id"] if u else None, "h": otp_hash(pid, code),
                           "exp": now() + dt.timedelta(seconds=OTP_TTL), "tries": 0, "sent": now()})
     if u and u.get("status") != "rejected":
@@ -704,8 +711,6 @@ def del_user(uid):
 
 
 # ---------- requests between hospitals ----------
-# A hospital's "priority range" is its own alert-below level for a medicine.
-# It may share only the stock that is ABOVE that level (minus what it already promised).
 def norm(s):
     return " ".join((s or "").lower().split())
 
@@ -787,7 +792,7 @@ def transfer(x):
     need = x["qty"]
     batches = sorted([b for b in db.stock.find({"org": x["to_org"], "med": m["code"], "qty": {"$gt": 0}})
                       if days(b["exp"]) >= 0], key=lambda b: b["exp"])
-    for b in batches:  # earliest expiry first
+    for b in batches:
         if need <= 0:
             break
         take = min(need, b["qty"])
@@ -950,8 +955,645 @@ def export():
 _alerts_started = False
 
 
+# ---------- customer ordering and delivery extensions ----------
+def customer_token(c):
+    return jwt.encode({"cid": str(c["_id"]), "kind": "customer", "iat": now(),
+                       "exp": now() + dt.timedelta(days=14)}, SECRET, algorithm="HS256")
+
+
+def current_customer():
+    raw = request.headers.get("Authorization", "").replace("Bearer ", "")
+    try:
+        payload = jwt.decode(raw, SECRET, algorithms=["HS256"])
+        if payload.get("kind") != "customer":
+            raise ValueError()
+        c = db.customers.find_one({"_id": ObjectId(payload["cid"])})
+        if not c:
+            raise ValueError()
+        return c
+    except Exception:
+        raise Err("Please sign in to your customer account.", 401)
+
+
+def customer_required(f):
+    @wraps(f)
+    def wrapped(*a, **k):
+        g.customer = current_customer()
+        return f(*a, **k)
+    return wrapped
+
+
+def _is_home_delivery(record):
+    """Recognise current and older delivery-type labels saved on existing orders."""
+    raw = record.get("delivery_type") or record.get("delivery_mode") or record.get("fulfilment") or ""
+    value = re.sub(r"[\s_-]+", "", str(raw).strip().lower())
+    return value in ("delivery", "home", "homedelivery", "homedeliveryorder", "courier")
+
+
+def ensure_order_otp(o, generate=False):
+    """Return a 4-digit OTP; generate and persist it when a home order goes Out for delivery."""
+    existing = str(o.get("otp") or "").strip()
+    if generate and _is_home_delivery(o) and not re.fullmatch(r"\d{4}", existing):
+        existing = "%04d" % secrets.randbelow(10000)
+        o["otp"] = existing
+        if o.get("_id"):
+            db.orders.update_one({"_id": o["_id"]}, {"$set": {"otp": existing}})
+    return existing or None
+
+
+def ensure_prescription_otp(doc, generate=False):
+    """4-digit OTP for a prescription order; generated when it goes Out for delivery."""
+    existing = str(doc.get("otp") or "").strip()
+    if generate and not re.fullmatch(r"\d{4}", existing):
+        existing = "%04d" % secrets.randbelow(10000)
+        doc["otp"] = existing
+        if doc.get("_id"):
+            db.prescription_requests.update_one({"_id": doc["_id"]}, {"$set": {"otp": existing}})
+    return existing or None
+
+
+def order_public(o):
+    tr = []
+    for t in (o.get("tracking") or []):
+        row = dict(t)
+        if isinstance(row.get("at"), dt.datetime):
+            row["at"] = row["at"].isoformat() + "Z"
+        tr.append(row)
+    otp_val = ensure_order_otp(o, generate=(str(o.get("status") or "").strip().lower() == "out for delivery"))
+    return {
+        "id": str(o["_id"]),
+        "order_code": o.get("order_code"),
+        "otp": otp_val,
+        "hospital": o.get("hospital_name"),
+        "status": o.get("status"),
+        "created_at": o.get("created_at").isoformat() + "Z" if isinstance(o.get("created_at"), dt.datetime) else o.get("created_at"),
+        "items": o.get("items", []),
+        "available": o.get("available", []),
+        "unavailable": o.get("unavailable", []),
+        "delivery_type": o.get("delivery_type"),
+        "delivery_address": o.get("delivery_address"),
+        "packing_photo": o.get("packing_photo"),
+        "tracking": tr,
+        "location_logs": o.get("location_logs", []),
+        "delivered_at": o.get("delivered_at").isoformat() + "Z" if isinstance(o.get("delivered_at"), dt.datetime) else o.get("delivered_at")
+    }
+    
+@app.get("/customer")
+def customer_home():
+    resp = app.send_static_file("customer.html")
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return resp    
+
+
+@app.get("/delivery")
+def delivery_home():
+    return app.send_static_file("delivery.html")
+
+
+@app.post("/api/store/register")
+def store_register():
+    b = request.get_json() or {}
+    name, email, password = (b.get("name") or "").strip(), (b.get("email") or "").strip().lower(), b.get("password") or ""
+    if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise Err("Enter your name and a valid email.")
+    if len(password) < 8:
+        raise Err("Password must contain at least 8 characters.")
+    if db.customers.find_one({"email": email}) or db.users.find_one({"email": email}):
+        raise Err("This email already has an account.")
+    c = {"name": name, "email": email, "phone": clean_phone(b.get("phone", "")),
+         "pw": generate_password_hash(password), "created_at": now()}
+    r = db.customers.insert_one(c)
+    c["_id"] = r.inserted_id
+    return jsonify(token=customer_token(c), customer={"name": name, "email": email})
+
+
+@app.post("/api/store/login")
+def store_login():
+    b = request.get_json() or {}
+    email = (b.get("email") or "").strip().lower()
+    c = db.customers.find_one({"email": email})
+    if not c or not check_password_hash(c["pw"], b.get("password") or ""):
+        raise Err("Email or password is incorrect.", 401)
+    return jsonify(token=customer_token(c), customer={"name": c["name"], "email": c["email"]})
+
+
+@app.get("/api/store/hospitals")
+def store_hospitals():
+    out = []
+    for o in db.orgs.find({}):
+        out.append({"id": str(o["_id"]), "name": o.get("name"), "address": o.get("addr") or "",
+                    "district": o.get("dist") or "", "state": o.get("state") or ""})
+    return jsonify(hospitals=out)
+
+
+@app.get("/api/store/medicines")
+def store_medicines():
+    oid = (request.args.get("hospital") or "").strip()
+    query = (request.args.get("q") or "").strip().lower()
+    if not oid:
+        raise Err("Choose a hospital first.")
+    try:
+        orgid = ObjectId(oid)
+    except Exception:
+        raise Err("Invalid hospital.")
+    hospital = db.orgs.find_one({"_id": orgid})
+    if not hospital:
+        raise Err("Hospital not found.")
+    meds = list(db.meds.find({"org": orgid}).sort("name", 1))
+    stock = list(db.stock.find({"org": orgid, "qty": {"$gt": 0}}))
+    rows = []
+    for m in meds:
+        name = m.get("name", "")
+        strength = m.get("str", "")
+        category = m.get("form", "")
+        company = m.get("co", "")
+        code = m.get("code", "")
+        searchable = " ".join(map(str, [name, strength, category, company, code])).lower()
+        if query and query not in searchable:
+            continue
+        batches = [b for b in stock if b.get("med") == code
+                   and days(b.get("exp", "")) >= 0 and int(b.get("qty", 0)) > 0]
+        available_qty = sum(int(b.get("qty", 0)) for b in batches)
+        batches.sort(key=lambda b: b.get("exp", "9999-99-99"))
+        price = None
+        if batches:
+            batch = batches[0]
+            mrp = float(batch.get("mrp") or 0)
+            discount = float(batch.get("disc") or 0)
+            price = round(mrp * (1 - discount / 100), 2)
+        rows.append({
+            "id": code, "code": code, "name": name, "strength": strength,
+            "category": category, "company": company, "form": category,
+            "pack": m.get("pack", ""), "unit": m.get("uu", "unit"),
+            "price": price, "available_qty": available_qty,
+            "available": available_qty > 0, "image": m.get("image") or ""
+        })
+    return jsonify(hospital={
+        "id": str(hospital["_id"]), "name": hospital.get("name", ""),
+        "address": hospital.get("addr", ""), "district": hospital.get("dist", ""),
+        "state": hospital.get("state", "")
+    }, medicines=rows)
+
+
+@app.post("/api/store/orders")
+@customer_required
+def store_create_order():
+    b = request.get_json() or {}
+    try:
+        orgid = ObjectId(b.get("hospital_id", ""))
+    except Exception:
+        raise Err("Choose a valid hospital.")
+    o = db.orgs.find_one({"_id": orgid})
+    if not o:
+        raise Err("Hospital not found.")
+    items = b.get("items") or []
+    prescription = b.get("prescription") or None
+    if not items and not prescription:
+        raise Err("Add at least one medicine to your cart or upload a prescription.")
+    if b.get("delivery_type") not in ("delivery", "collection"):
+        raise Err("Choose delivery or collection.")
+    if b.get("delivery_type") == "delivery" and not (b.get("delivery_address") or "").strip():
+        raise Err("Enter the delivery address.")
+    medmap = {m["code"]: m for m in db.meds.find({"org": orgid})}
+    available, unavailable, clean_items = [], [], []
+    for it in items:
+        code, qty = str(it.get("medicine_id", "")), int(it.get("quantity", 0))
+        if qty < 1 or code not in medmap:
+            continue
+        m = medmap[code]
+        live = sum(int(x.get("qty", 0)) for x in db.stock.find({"org": orgid, "med": code, "qty": {"$gt": 0}})
+                   if days(x.get("exp", "")) >= 0)
+        row = {
+            "medicine_id": code,
+            "name": m.get("name", ""),
+            "strength": m.get("str", ""),
+            "category": m.get("form", ""),
+            "company": m.get("co", ""),
+            "quantity": qty,
+            "available_quantity": min(live, qty),
+            "unit": m.get("uu", "unit")
+        }
+        clean_items.append(row)
+        if live >= qty:
+            available.append(row)
+        elif live <= 0:
+            unavailable.append(row)
+        else:
+            available.append(dict(row, quantity=live))
+            unavailable.append(dict(row, quantity=qty - live))
+    if not clean_items and not prescription:
+        raise Err("Your cart contains no valid medicines.")
+    code = "MN-" + dt.datetime.now().strftime("%y%m%d") + "-" + secrets.token_hex(3).upper()
+    doc = {"order_code": code, "otp": None, "customer_id": g.customer["_id"], "customer_name": g.customer["name"],
+           "customer_email": g.customer["email"], "customer_phone": g.customer.get("phone", ""),
+           "org": orgid, "hospital_name": o.get("name"), "items": clean_items, "available": available,
+           "unavailable": unavailable, "prescription": prescription,
+           "delivery_type": b["delivery_type"], "delivery_address": (b.get("delivery_address") or "").strip(),
+           "status": "Ordered", "created_at": now(), "tracking": [{"status": "Ordered", "at": now(), "by": "Customer"}]}
+    db.orders.insert_one(doc)
+    return jsonify(order=order_public(doc), message="Order sent to the hospital for review.")
+
+
+@app.get("/api/store/orders")
+@customer_required
+def store_my_orders():
+    return jsonify(orders=[order_public(x) for x in db.orders.find({"customer_id": g.customer["_id"]}).sort("created_at", -1)])
+
+
+# ---------- customer prescription requests ----------
+
+@app.post("/api/store/prescription-requests")
+@customer_required
+def store_create_prescription_request():
+    b = request.get_json() or {}
+
+    try:
+        orgid = ObjectId(str(b.get("hospital_id", "")))
+    except Exception:
+        raise Err("Please select a valid hospital.")
+
+    hospital = db.orgs.find_one({"_id": orgid})
+    if not hospital:
+        raise Err("Hospital not found.")
+
+    prescription = b.get("prescription") or {}
+
+    file_name = (prescription.get("name") or "").strip()
+    file_type = (prescription.get("type") or "").strip().lower()
+    file_data = prescription.get("data") or ""
+
+    if not file_name or not file_data:
+        raise Err("Please upload your prescription.")
+
+    allowed_types = (
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+        "application/pdf"
+    )
+
+    if file_type not in allowed_types:
+        raise Err("Only JPG, PNG, WEBP and PDF files are accepted.")
+
+    if not isinstance(file_data, str) or not file_data.startswith("data:"):
+        raise Err("Invalid prescription file. Please upload it again.")
+
+    # A 4 MB file becomes approximately 5.6 MB after Base64 encoding.
+    if len(file_data) > 5_600_000:
+        raise Err("Prescription file must be 4 MB or smaller.")
+
+    expected_prefix = "data:" + file_type + ";base64,"
+    if not file_data.startswith(expected_prefix):
+        raise Err("Prescription file format does not match.")
+
+    note = (b.get("note") or "").strip()[:1000]
+    delivery_type = (b.get("delivery_type") or "delivery").strip().lower()
+    if delivery_type not in ("delivery", "collection"):
+        raise Err("Choose home delivery or hospital collection.")
+    delivery_address = (b.get("delivery_address") or "").strip()[:500]
+    if delivery_type == "delivery" and not delivery_address:
+        raise Err("Enter the delivery address for this prescription order.")
+
+    request_code = (
+        "RX-" +
+        dt.datetime.now().strftime("%y%m%d") +
+        "-" +
+        secrets.token_hex(3).upper()
+    )
+
+    doc = {
+        "request_code": request_code,
+        "customer_id": g.customer["_id"],
+        "customer_name": g.customer.get("name", ""),
+        "customer_email": g.customer.get("email", ""),
+        "customer_phone": g.customer.get("phone", ""),
+        "org": orgid,
+        "hospital_name": hospital.get("name", ""),
+        "prescription": {
+            "name": file_name,
+            "type": file_type,
+            "data": file_data
+        },
+        "file_name": file_name,
+        "note": note,
+        "message": "",
+        "delivery_type": delivery_type,
+        "delivery_address": delivery_address,
+        "packing_photo": None,
+        "otp": None,
+        "tracking": [{"status": "Submitted", "at": now(), "by": "Customer"}],
+        "status": "Submitted",
+        "created_at": now()
+    }
+
+    db.prescription_requests.insert_one(doc)
+
+    return jsonify(
+        ok=True,
+        request_code=request_code,
+        message="Prescription submitted successfully. The hospital will review it."
+    ), 201
+
+
+@app.get("/api/store/prescription-requests")
+@customer_required
+def store_my_prescription_requests():
+    rows = []
+    for x in db.prescription_requests.find({"customer_id": g.customer["_id"]}).sort("created_at", -1):
+        created = x.get("created_at")
+        otp_val = ensure_prescription_otp(x, generate=(x.get("status") == "Out for delivery"))
+        tracking = []
+        for item in (x.get("tracking") or []):
+            row = dict(item)
+            if isinstance(row.get("at"), dt.datetime):
+                row["at"] = row["at"].isoformat() + "Z"
+            tracking.append(row)
+        rows.append({
+            "id": str(x["_id"]), "request_code": x.get("request_code", ""),
+            "hospital": x.get("hospital_name", ""), "file_name": x.get("file_name", ""),
+            "prescription": {"name": x.get("file_name", "Prescription"), "type": (x.get("prescription") or {}).get("type", ""), "data": (x.get("prescription") or {}).get("data", "")},
+            "status": x.get("status", "Submitted"), "message": x.get("message", ""),
+            "delivery_type": x.get("delivery_type", "delivery"), "delivery_address": x.get("delivery_address", ""),
+            "otp": otp_val, "packing_photo": x.get("packing_photo"), "tracking": tracking,
+            "location_logs": x.get("location_logs", []),
+            "created_at": created.isoformat() + "Z" if isinstance(created, dt.datetime) else created
+        })
+    return jsonify(requests=rows)
+
+
+# ---------- hospital prescription request management ----------
+
+@app.get("/api/prescription-requests")
+@auth("admin", "inventory", "staff")
+def hospital_prescription_requests():
+    rows = []
+    for x in db.prescription_requests.find({"org": g.u["org"]}).sort("created_at", -1):
+        created = x.get("created_at")
+        rows.append({
+            "id": str(x["_id"]), "request_code": x.get("request_code", ""),
+            "customer_name": x.get("customer_name", ""), "customer_email": x.get("customer_email", ""),
+            "customer_phone": x.get("customer_phone", ""), "file_name": x.get("file_name", ""),
+            "prescription": x.get("prescription", {}), "note": x.get("note", ""),
+            "status": x.get("status", "Submitted"), "message": x.get("message", ""),
+            "delivery_type": x.get("delivery_type", "delivery"), "delivery_address": x.get("delivery_address", ""),
+            "packing_photo": x.get("packing_photo"), "delivery_user": str(x.get("delivery_user")) if x.get("delivery_user") else None,
+            "created_at": created.isoformat() + "Z" if isinstance(created, dt.datetime) else created
+        })
+    return jsonify(requests=rows)
+
+
+@app.patch("/api/prescription-requests/<rid>")
+@auth("admin", "inventory", "staff")
+def hospital_update_prescription_request(rid):
+    try:
+        request_id = ObjectId(rid)
+    except Exception:
+        raise Err("Invalid prescription request.")
+    doc = db.prescription_requests.find_one({"_id": request_id, "org": g.u["org"]})
+    if not doc:
+        raise Err("Prescription request not found.", 404)
+    b = request.get_json() or {}
+    status = (b.get("status") or "").strip()
+    message = (b.get("message") or doc.get("message") or "").strip()[:500]
+    update = {"message": message, "updated_at": now()}
+    if "packing_photo" in b:
+        photo = b.get("packing_photo")
+        if photo and (not isinstance(photo, str) or not photo.startswith("data:image/")):
+            raise Err("Invalid parcel photo. Please upload an image.")
+        if photo and len(photo) > 4_500_000:
+            raise Err("Parcel photo must be smaller than 3 MB.")
+        update["packing_photo"] = photo
+    if status:
+        allowed = ("Accepted", "Under Review", "Packed", "Shipped", "Rejected", "Collected", "Cancelled")
+        if status not in allowed:
+            raise Err("Invalid prescription order status.")
+        old = doc.get("status", "Submitted")
+        if status == "Accepted" and old not in ("Submitted", "Under Review", "Accepted"):
+            raise Err("This prescription order cannot be accepted at its current stage.")
+        if status == "Packed" and old not in ("Accepted", "Packed"):
+            raise Err("Accept the prescription order before packing it.")
+        if status == "Shipped":
+            if str(doc.get("delivery_type") or "delivery").lower() not in ("delivery", "home", "home delivery"):
+                raise Err("This prescription order is for hospital collection.")
+            if old != "Packed":
+                raise Err("Mark the prescription order Packed before shipping.")
+            if not (b.get("packing_photo") or doc.get("packing_photo")):
+                raise Err("Upload the parcel photo before marking it Shipped.")
+        if status == "Collected" and str(doc.get("delivery_type") or "delivery").lower() in ("delivery", "home", "home delivery"):
+            raise Err("This prescription order is for home delivery.")
+        update["status"] = status
+        if status == "Shipped":
+            update["otp"] = None
+        tracking = list(doc.get("tracking") or [])
+        tracking.append({"status": status, "at": now(), "by": g.u.get("name", "Hospital")})
+        update["tracking"] = tracking
+    if update:
+        db.prescription_requests.update_one({"_id": request_id}, {"$set": update})
+    return jsonify(ok=True, message="Prescription order updated successfully.")
+
+@app.get("/api/orders")
+@auth("admin", "inventory", "staff")
+def hospital_orders():
+    rows = []
+    for x in db.orders.find({"org": g.u["org"]}).sort("created_at", -1):
+        y = order_public(x)
+        y.update(
+            customer_name=x.get("customer_name"),
+            customer_phone=x.get("customer_phone"),
+            prescription=x.get("prescription")
+        )
+        rows.append(y)
+    return jsonify(orders=rows)
+
+
+@app.patch("/api/orders/<oid>")
+@auth("admin", "inventory", "staff")
+def hospital_update_order(oid):
+    try:
+        _id = ObjectId(oid)
+    except Exception:
+        raise Err("Invalid order.")
+    x = db.orders.find_one({"_id": _id, "org": g.u["org"]})
+    if not x:
+        raise Err("Order not found.", 404)
+    b = request.get_json() or {}
+    update = {}
+    if "packing_photo" in b:
+        photo = b.get("packing_photo")
+        if photo and (not isinstance(photo, str) or not photo.startswith("data:image/")):
+            raise Err("Invalid parcel photo. Please upload an image.")
+        if photo and len(photo) > 4_500_000:
+            raise Err("Parcel photo must be smaller than 3 MB.")
+        update["packing_photo"] = photo
+    status = b.get("status")
+    if status:
+        allowed = ("Accepted", "Packed", "Shipped", "Rejected", "Cancelled", "Collected")
+        if status not in allowed:
+            raise Err("Invalid order status.")
+        old = x.get("status", "Ordered")
+        if status == "Accepted" and old not in ("Ordered", "Accepted", "Partially available"):
+            raise Err("This order cannot be accepted at its current stage.")
+        if status == "Packed" and old not in ("Accepted", "Partially available", "Packed"):
+            raise Err("Accept the order before packing it.")
+        if status == "Shipped":
+            if old != "Packed":
+                raise Err("Mark the order Packed before shipping.")
+            if not (b.get("packing_photo") or x.get("packing_photo")):
+                raise Err("Upload the parcel photo before marking it Shipped.")
+            if str(x.get("delivery_type") or "").lower() not in ("delivery", "home", "home delivery"):
+                raise Err("Only home-delivery orders can be marked Shipped.")
+        if status == "Collected" and str(x.get("delivery_type") or "").lower() in ("delivery", "home", "home delivery"):
+            raise Err("This order is for home delivery.")
+        update["status"] = status
+        if status == "Shipped":
+            update["otp"] = None
+        tracking = list(x.get("tracking") or [])
+        tracking.append({"status": status, "at": now(), "by": g.u.get("name", "Hospital")})
+        update["tracking"] = tracking
+    if "customer_choice" in b:
+        if b["customer_choice"] not in ("available_only", "cancel"):
+            raise Err("Invalid customer choice.")
+        update["customer_choice"] = b["customer_choice"]
+    if update:
+        db.orders.update_one({"_id": _id}, {"$set": update})
+    return jsonify(order=order_public(db.orders.find_one({"_id": _id})), message="Order updated.")
+
+
+@app.get("/api/delivery/orders")
+@auth("delivery")
+def delivery_orders():
+    rows = []
+    for x in db.orders.find({"org": g.u["org"], "delivery_user": g.u["_id"]}).sort("created_at", -1):
+        y = order_public(x)
+        y.update(customer_name=x.get("customer_name"), customer_phone=x.get("customer_phone"), source_type="order")
+        rows.append(y)
+    for x in db.prescription_requests.find({"org": g.u["org"], "delivery_user": g.u["_id"]}).sort("created_at", -1):
+        created = x.get("created_at")
+        rows.append({
+            "id": str(x["_id"]), "order_code": x.get("request_code"), "hospital": x.get("hospital_name"),
+            "status": x.get("status"), "created_at": created.isoformat() + "Z" if isinstance(created, dt.datetime) else created,
+            "items": [], "prescription": x.get("prescription"), "file_name": x.get("file_name", "Prescription"), "delivery_type": x.get("delivery_type", "delivery"),
+            "delivery_address": x.get("delivery_address", ""), "packing_photo": x.get("packing_photo"),
+            "otp": x.get("otp"), "tracking": x.get("tracking", []), "location_logs": x.get("location_logs", []),
+            "customer_name": x.get("customer_name", "Customer"), "customer_phone": x.get("customer_phone", ""),
+            "source_type": "prescription"
+        })
+    rows.sort(key=lambda row: row.get("created_at") or "", reverse=True)
+    return jsonify(orders=rows, delivery_person=g.u.get("name"))
+
+
+@app.post("/api/delivery/claim")
+@auth("delivery")
+def delivery_claim_parcel():
+    b = request.get_json() or {}
+    pid = (b.get("parcel_id") or "").strip()
+    if not pid:
+        raise Err("Enter the Order / Parcel ID.")
+    query = {"org": g.u["org"], "order_code": {"$regex": "^" + re.escape(pid) + "$", "$options": "i"}}
+    x = db.orders.find_one(query)
+    collection = db.orders
+    source = "order"
+    if not x:
+        x = db.prescription_requests.find_one({"org": g.u["org"], "request_code": {"$regex": "^" + re.escape(pid) + "$", "$options": "i"}})
+        collection = db.prescription_requests
+        source = "prescription"
+    if not x:
+        try:
+            oid = ObjectId(pid)
+            x = db.orders.find_one({"org": g.u["org"], "_id": oid})
+            if x:
+                collection, source = db.orders, "order"
+            else:
+                x = db.prescription_requests.find_one({"org": g.u["org"], "_id": oid})
+                collection, source = db.prescription_requests, "prescription"
+        except Exception:
+            x = None
+    if not x:
+        raise Err("Order / Parcel ID not found in your hospital.")
+    if str(x.get("delivery_type") or "").strip().lower() not in ("delivery", "home", "home delivery"):
+        raise Err("This order is marked for hospital collection, not home delivery.")
+    if str(x.get("status") or "").strip().lower() != "shipped":
+        raise Err("The hospital must accept, pack, upload the parcel photo and mark it Shipped first.")
+    if not x.get("packing_photo"):
+        raise Err("The hospital has not uploaded the parcel photo yet.")
+    if x.get("delivery_user") and x.get("delivery_user") != g.u["_id"]:
+        raise Err("This parcel is already claimed by another delivery person.")
+    update = {"delivery_user": g.u["_id"], "delivery_name": g.u.get("name"), "status": "Shipped"}
+    tracking = list(x.get("tracking") or [])
+    tracking.append({"status": "Shipped - parcel verified by delivery person", "at": now(), "by": g.u.get("name", "Delivery person")})
+    update["tracking"] = tracking
+    collection.update_one({"_id": x["_id"]}, {"$set": update})
+    return jsonify(message="Order ID verified. Parcel added to your dashboard and customer status is Shipped.", source_type=source)
+
+
+@app.patch("/api/delivery/orders/<oid>")
+@auth("delivery")
+def delivery_update_order(oid):
+    try:
+        _id = ObjectId(oid)
+    except Exception:
+        raise Err("Invalid order.")
+    x = db.orders.find_one({"_id": _id, "org": g.u["org"], "delivery_user": g.u["_id"]})
+    collection = db.orders
+    source = "order"
+    if not x:
+        x = db.prescription_requests.find_one({"_id": _id, "org": g.u["org"], "delivery_user": g.u["_id"]})
+        collection = db.prescription_requests
+        source = "prescription"
+    if not x:
+        raise Err("This delivery is not linked to your account. Enter and verify its Order ID first.", 403)
+    b = request.get_json() or {}
+    location = (b.get("location") or "").strip()
+    status = b.get("status")
+    otp = (b.get("otp") or "").strip()
+    if location:
+        entry = {"location": location, "time": now(), "by": g.u.get("name", "Delivery person")}
+        collection.update_one({"_id": _id}, {"$push": {"location_logs": entry, "tracking": {"status": "Location: " + location, "location": location, "at": now(), "by": g.u.get("name", "Delivery person")}}})
+    if status:
+        if status not in ("Out for delivery", "Delivered"):
+            raise Err("Delivery staff can update only Out for delivery or Delivered.")
+        old = x.get("status")
+        if status == "Out for delivery":
+            if str(old or "").strip().lower() != "shipped":
+                raise Err("The parcel must be Shipped before going Out for delivery.")
+            code = ensure_order_otp(x, generate=True) if source == "order" else ensure_prescription_otp(x, generate=True)
+            tracking = list(x.get("tracking") or [])
+            tracking.append({"status": status, "at": now(), "by": g.u.get("name", "Delivery person")})
+            collection.update_one({"_id": _id}, {"$set": {"status": status, "otp": code, "tracking": tracking}})
+        else:
+            if str(old or "").strip().lower() != "out for delivery":
+                raise Err("Mark the parcel Out for delivery before completing it.")
+            expected = str(x.get("otp") or "").strip()
+            if not otp or not expected or not secrets.compare_digest(otp, expected):
+                raise Err("Incorrect OTP. Please check the customer's 4-digit OTP.")
+            tracking = list(x.get("tracking") or [])
+            tracking.append({"status": "Delivered", "at": now(), "by": g.u.get("name", "Delivery person")})
+            collection.update_one({"_id": _id}, {"$set": {"status": "Delivered", "delivered_at": now(), "tracking": tracking}})
+    return jsonify(message="Delivery updated successfully.")
+
+
+@app.patch("/api/store/orders/<oid>/choice")
+@customer_required
+def store_order_choice(oid):
+    try:
+        _id = ObjectId(oid)
+    except Exception:
+        raise Err("Invalid order.")
+    x = db.orders.find_one({"_id": _id, "customer_id": g.customer["_id"]})
+    if not x:
+        raise Err("Order not found.", 404)
+    b = request.get_json() or {}
+    choice = b.get("choice")
+    if choice not in ("available_only", "cancel"):
+        raise Err("Choose whether to order available medicines or cancel.")
+    if choice == "cancel":
+        db.orders.update_one({"_id": _id}, {"$set": {"status": "Cancelled", "customer_choice": "cancel"}, "$push": {"tracking": {"status": "Cancelled", "at": now(), "by": "Customer"}}})
+    else:
+        db.orders.update_one({"_id": _id}, {"$set": {"status": "Accepted", "customer_choice": "available_only", "items": [dict(it, quantity=it.get("available_quantity", it.get("quantity", 0))) for it in x.get("available", []) if it.get("available_quantity", 0) > 0]}, "$push": {"tracking": {"status": "Customer confirmed available medicines only", "at": now(), "by": "Customer"}}})
+    return jsonify(message="Your choice has been saved.")
+
+
 def start_background():
-    """Hourly stock/expiry alert emails. Run ONE server process, or two copies will both send."""
     global _alerts_started
     if _alerts_started or os.getenv("RUN_ALERTS", "1") != "1":
         return
@@ -967,8 +1609,6 @@ start_background()
 
 
 if __name__ == "__main__":
-    # Local use: python app.py  (only this computer).  HOST=0.0.0.0 lets other devices on your Wi-Fi connect.
-    # Real hosting: use waitress or gunicorn instead (see README), not this development server.
     port, host = int(os.getenv("PORT", 3000)), os.getenv("HOST", "127.0.0.1")
     rules = [str(r) for r in app.url_map.iter_rules()]
     ok = all(any(r.startswith(p) for r in rules) for p in ("/api/network/hospitals", "/api/password/forgot", "/api/register/start"))
